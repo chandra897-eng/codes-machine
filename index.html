@@ -16,7 +16,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{background:#160b08}
-body{margin:0;color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif}
+body{margin:0;overflow-x:clip;color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif}
 /* Out-of-focus drums far behind the glass, drawn with gradients: nothing is downloaded */
 #room{position:fixed;inset:0;z-index:-1;overflow:hidden;background:linear-gradient(160deg,#3b170d,#160b08 55%,#0c1410)}
 #room i{position:absolute;width:var(--s);aspect-ratio:1;border-radius:50%;filter:blur(9px);
@@ -64,11 +64,11 @@ body.gate main{max-width:420px;padding-top:max(14vh,env(safe-area-inset-top))}
 #machine{perspective:900px;margin-bottom:14px}
 #cab{position:relative;padding:12px 10px 16px;margin-bottom:14px;transform-style:preserve-3d;transform:rotateX(calc(7deg + var(--rx,0deg))) rotateY(var(--ry,0deg));transition:transform .25s ease-out}
 #cab::before{content:"";position:absolute;inset:0;transform:translateZ(-14px)}
-.drums{display:grid;grid-template-columns:repeat(8,1fr);gap:7px 5px;transform-style:preserve-3d}
-.drum{position:relative;aspect-ratio:1;border-radius:50%;padding:5%;transform-style:preserve-3d;--side:color-mix(in srgb,var(--rim) 45%,#000);
+.drums{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:7px 5px;transform-style:preserve-3d}
+.drum{position:relative;min-width:0;aspect-ratio:1;border-radius:50%;transform-style:preserve-3d;--side:color-mix(in srgb,var(--rim) 45%,#000);
  background:conic-gradient(from 20deg,var(--rim),color-mix(in srgb,var(--rim) 55%,#fff) 12%,var(--rim) 25%,color-mix(in srgb,var(--rim) 60%,#000) 55%,var(--rim) 80%,color-mix(in srgb,var(--rim) 65%,#fff) 92%,var(--rim));
  box-shadow:0 1px 0 var(--side),0 2px 0 var(--side),0 3px 0 var(--side),0 4px 0 var(--side),0 5px 0 var(--side),0 10px 12px rgba(0,0,0,.65)}
-.drum svg{display:block;width:100%;height:100%;border-radius:50%;transform:translateZ(6px)}
+.drum svg{position:absolute;left:5%;top:5%;width:90%;height:90%;border-radius:50%;transform:translateZ(6px)}
 /* the clear dome: its shine stays still while the drum turns underneath */
 .drum::before{content:"";position:absolute;inset:3%;border-radius:50%;z-index:1;transform:translateZ(12px);pointer-events:none;
  background:radial-gradient(ellipse 46% 26% at 36% 20%,rgba(255,255,255,.75),rgba(255,255,255,0)),radial-gradient(circle at 50% 50%,transparent 60%,rgba(0,0,0,.28) 74%);
@@ -76,8 +76,10 @@ body.gate main{max-width:420px;padding-top:max(14vh,env(safe-area-inset-top))}
 .drum::after{content:"";position:absolute;right:3%;top:5%;width:20%;height:9%;background:linear-gradient(#fff,#b9b0a3);transform:translateZ(14px) rotate(-45deg);box-shadow:0 1px 2px #000}
 #strip{margin:14px 0 9px;padding:9px 10px;min-height:94px;transform:translateZ(16px);border-radius:12px;border:1px solid var(--edge);
  background:linear-gradient(160deg,rgba(255,240,222,.2),transparent 40%),rgba(24,10,6,.72);box-shadow:inset 0 1px 0 rgba(255,250,240,.4),0 10px 18px rgba(0,0,0,.45)}
-#stripLabel{font-size:13px;color:var(--mute);margin-bottom:5px;min-height:1.4em}
-#cells{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;font:600 14px/26px ui-monospace,Menlo,monospace;text-align:center;perspective:300px}
+#mute{position:absolute;right:7px;top:6px;min-height:28px;padding:2px 10px;font-size:13px;box-shadow:none}
+#mute::after{content:"";position:absolute;inset:-8px}
+#stripLabel{padding-right:96px;font-size:13px;color:var(--mute);margin-bottom:5px;min-height:1.4em}
+#cells{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;font:600 14px/26px ui-monospace,Menlo,monospace;text-align:center;perspective:300px}
 #cells span{background:linear-gradient(#fff7e4,#e2cda2);color:#2a120a;height:26px;border-radius:4px;overflow:hidden;box-shadow:0 2px 0 rgba(0,0,0,.45)}
 #cells span.done{background:linear-gradient(rgba(255,240,222,.2),rgba(255,240,222,.05)),#1c0b06;color:var(--brass)}
 #cells span.flip{animation:flip .28s ease-out}
@@ -108,7 +110,7 @@ body.gate main{max-width:420px;padding-top:max(14vh,env(safe-area-inset-top))}
 <div id="machine" hidden>
 <div id="cab">
   <div aria-hidden="true" id="top" class="drums"></div>
-  <div id="strip"><div id="stripLabel"></div><div id="cells"></div></div>
+  <div id="strip"><button type="button" id="mute"></button><div id="stripLabel"></div><div id="cells"></div></div>
   <div aria-hidden="true" id="rest" class="drums"></div>
 </div>
   <button class="wide" id="skip" hidden>Skip animation</button>
@@ -286,6 +288,48 @@ const drums = [];
     const o = {v, a: 0, to: null, speed: [.13, .9, .34, .2][r]}; drums.push(o);
   } });
 })();
+/* Sound: made here from noise and a low hum, so nothing is downloaded. */
+const SOUND = 'codes.sound'; // remembers only on or off
+let ac = null, reel = null, bus = null, lastClunk = 0, muted = localStorage.getItem(SOUND) === 'off';
+function wakeSound() { // browsers allow sound only after a tap or key press
+  if (muted) return;
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  if (!ac) {
+    ac = new AC(); bus = ac.createGain(); bus.gain.value = .5; bus.connect(ac.destination);
+    const r = ac.sampleRate, b = ac.createBuffer(1, r, r), d = b.getChannelData(0); // one second, looped
+    for (let i = 0; i < r; i++) d[i] = .05 * Math.sin(2 * Math.PI * 55 * i / r) + .03 * Math.sin(2 * Math.PI * 110 * i / r) + .012 * (Math.random() * 2 - 1);
+    for (let t = 0; t < 20; t++) { // 20 ratchet ticks a second, every fourth one heavier
+      const at = Math.floor(t * r / 20), loud = t % 4 ? .22 : .42;
+      for (let i = 0; i < r * .02; i++) d[at + i] += loud * (Math.random() * 2 - 1) * Math.exp(-i / (r * .003));
+    }
+    ac.reelBuffer = b;
+  }
+  if (ac.state !== 'running') ac.resume().catch(() => {});
+}
+for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, wakeSound, true);
+function reelOn() {
+  if (muted || !ac || reel || document.hidden) return;
+  const src = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime;
+  src.buffer = ac.reelBuffer; src.loop = true; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + .12);
+  src.playbackRate.setValueAtTime(.55, t); src.playbackRate.linearRampToValueAtTime(1, t + .4); // spins up
+  src.connect(g); g.connect(bus); src.start(); reel = {src, g};
+}
+function reelOff() {
+  if (!reel) return; const {src, g} = reel, t = ac.currentTime; reel = null;
+  g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .15); src.stop(t + .2);
+}
+function clunk() { // one drum stopping
+  if (muted || !ac || !reel || ac.currentTime - lastClunk < .04) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = lastClunk = ac.currentTime;
+  o.type = 'triangle'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(60, t + .07);
+  g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .09); o.connect(g); g.connect(bus); o.start(t); o.stop(t + .1);
+}
+const muteLabel = () => { $('mute').textContent = muted ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(!muted)); };
+$('mute').onclick = () => {
+  muted = !muted; localStorage.setItem(SOUND, muted ? 'off' : 'on'); muteLabel();
+  if (muted) reelOff(); else { wakeSound(); if (drums.some(d => d.to === null)) reelOn(); }
+};
+muteLabel();
 const depth = innerWidth < 960 ? 6 : 10;
 const turn = d => { d.v.style.transform = `translateZ(${depth}px) rotate(${d.a}deg)`; };
 let raf = 0, prev = 0;
@@ -299,11 +343,13 @@ function frame(t) {
   raf = live ? requestAnimationFrame(frame) : 0;
 }
 function kick() { if (!raf) { prev = performance.now(); raf = requestAnimationFrame(frame); } }
-function spin() { if (still.matches) return; drums.forEach(d => { d.to = null; }); kick(); }
+function spin() { if (still.matches) return; drums.forEach(d => { d.to = null; }); kick(); reelOn(); }
 function land(i, byte) { // stop drum i on the letter for this byte, under its white marker
   const d = drums[i], goal = 45 + (byte % 26) * STEP;
   if (still.matches) { d.a = d.to = goal; return turn(d); }
+  if (d.to === null) clunk();
   d.to = goal + 360 * Math.ceil((d.a - goal) / 360); kick();
+  if (drums.every(x => x.to !== null)) reelOff();
 }
 const landAll = bytes => drums.forEach((d, i) => { if (d.to === null || bytes.length > i) land(i, bytes.length ? bytes[i % bytes.length] : 0); });
 
@@ -397,7 +443,7 @@ async function enter(o) {
 }
 async function run(fn) { // one operation at a time, buttons disabled meanwhile
   if (busy) return; busy = true;
-  const b = [...document.querySelectorAll('button:not(#skip)')]; b.forEach(x => { x.disabled = true; });
+  const b = [...document.querySelectorAll('button:not(#skip):not(#mute)')]; b.forEach(x => { x.disabled = true; });
   try { await fn(); } catch (e) { say('Something went wrong. Your last change may not have been saved.', true); }
   finally { busy = false; b.forEach(x => { x.disabled = false; }); if (needLock) lock(needLock); }
 }
@@ -543,7 +589,7 @@ for (const ev of ['pointerdown', 'keydown', 'input']) addEventListener(ev, () =>
 setInterval(() => { if (key && !busy && Date.now() - last > IDLE_MS) lock('Locked after 2 minutes without use.'); }, 1000);
 document.addEventListener('visibilitychange', () => {
   document.body.classList.toggle('away', document.hidden); // hide contents in the app switcher
-  if (document.hidden) awayAt = Date.now();
+  if (document.hidden) { awayAt = Date.now(); reelOff(); }
   else if (key && Date.now() - awayAt > AWAY_MS) { if (busy) needLock = 'Locked while you were away.'; else lock('Locked while you were away.'); }
 });
 addEventListener('pageshow', e => { if (e.persisted) lock(); });
