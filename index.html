@@ -45,6 +45,7 @@ button:disabled{opacity:.55}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .bar{justify-content:space-between;margin-bottom:16px}
 .bar h1{margin:0}
+#about{margin:14px 0 0;color:var(--mute);font-size:14px}
 .field{display:flex;gap:6px;margin-top:5px}.field input{margin:0;min-width:0;flex:1}
 #list{list-style:none;padding:0;margin:16px 0}
 #list li{margin-bottom:10px}
@@ -143,6 +144,7 @@ body.gate main{max-width:420px;padding-top:max(14vh,env(safe-area-inset-top))}
     <button class="go wide">Open and save on this device</button>
   </form>
   </div>
+  <div class="row bar" id="about"><span id="ver"></span><button type="button" id="updateBtn">Update app</button></div>
 </section>
 
 <section id="talk" class="panel" hidden>
@@ -209,6 +211,7 @@ body.gate main{max-width:420px;padding-top:max(14vh,env(safe-area-inset-top))}
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
+const VERSION = 5; // raise by one with every published change
 const STORE = 'codes.v3', OLD = ['codes.v1', 'codes.v2'], PREFIX = 'V3.', LOGIN = 'L2.', ITER = 600000, MINLEN = 10;
 const IDLE_MS = 120000, AWAY_MS = 60000;
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -590,6 +593,19 @@ $('unTalk').onclick = () => { if (!$('talkForm').reportValidity()) return; run(a
   } catch (e) { say('Wrong password, or the code was altered.', true); }
 }); };
 
+/* ---------- update ----------
+   Reloading asks the server for the newest page instead of using the phone's saved copy.
+   It does not touch the vault. */
+$('ver').textContent = 'Version ' + VERSION;
+$('updateBtn').onclick = () => {
+  if (!navigator.onLine) return say('You are offline. Connect to the internet and try again.', true);
+  sessionStorage.setItem('codes.from', VERSION); say('Checking for a newer version…'); location.reload();
+};
+function updateResult() {
+  const from = sessionStorage.getItem('codes.from'); sessionStorage.removeItem('codes.from');
+  return !from ? '' : +from === VERSION ? 'You already have the newest version.' : 'Updated to version ' + VERSION + '. Your logins are still here.';
+}
+
 /* ---------- auto-lock ---------- */
 for (const ev of ['pointerdown', 'keydown', 'input']) addEventListener(ev, () => { last = Date.now(); }, true);
 setInterval(() => { if (key && !busy && Date.now() - last > IDLE_MS) lock('Locked after 2 minutes without use.'); }, 1000);
@@ -603,7 +619,7 @@ addEventListener('storage', e => { if (e.key === STORE || e.key === null) { if (
 
 if (top !== self) document.body.textContent = 'Open this page directly, not inside another page.';
 else if (!window.isSecureContext || !crypto.subtle) document.body.textContent = 'This page needs HTTPS to encrypt your logins.';
-else lock();
+else lock(updateResult());
 })();
 </script>
 </body>
