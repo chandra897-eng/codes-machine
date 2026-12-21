@@ -291,16 +291,20 @@ const drums = [];
 /* Sound: made here from noise and a low hum, so nothing is downloaded. */
 const SOUND = 'codes.sound'; // remembers only on or off
 let ac = null, reel = null, bus = null, lastClunk = 0, muted = localStorage.getItem(SOUND) === 'off';
+// iPhones silence web sound in silent mode unless the page asks to be treated as playback.
+const session = on => { try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch (e) {} };
 function wakeSound() { // browsers allow sound only after a tap or key press
   if (muted) return;
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   if (!ac) {
-    ac = new AC(); bus = ac.createGain(); bus.gain.value = .5; bus.connect(ac.destination);
+    session(true);
+    ac = new AC(); bus = ac.createGain(); bus.gain.value = .9;
+    const lim = ac.createDynamicsCompressor(); bus.connect(lim); lim.connect(ac.destination); // evens out peaks
     const r = ac.sampleRate, b = ac.createBuffer(1, r, r), d = b.getChannelData(0); // one second, looped
-    for (let i = 0; i < r; i++) d[i] = .05 * Math.sin(2 * Math.PI * 55 * i / r) + .03 * Math.sin(2 * Math.PI * 110 * i / r) + .012 * (Math.random() * 2 - 1);
+    for (let i = 0; i < r; i++) d[i] = .06 * Math.sin(2 * Math.PI * 110 * i / r) + .06 * Math.sin(2 * Math.PI * 220 * i / r) + .04 * Math.sin(2 * Math.PI * 440 * i / r) + .03 * (Math.random() * 2 - 1);
     for (let t = 0; t < 20; t++) { // 20 ratchet ticks a second, every fourth one heavier
-      const at = Math.floor(t * r / 20), loud = t % 4 ? .22 : .42;
-      for (let i = 0; i < r * .02; i++) d[at + i] += loud * (Math.random() * 2 - 1) * Math.exp(-i / (r * .003));
+      const at = Math.floor(t * r / 20), loud = t % 4 ? .5 : .85;
+      for (let i = 0; i < r * .03; i++) d[at + i] += loud * (Math.random() * 2 - 1) * Math.exp(-i / (r * .006));
     }
     ac.reelBuffer = b;
   }
@@ -321,13 +325,15 @@ function reelOff() {
 function clunk() { // one drum stopping
   if (muted || !ac || !reel || ac.currentTime - lastClunk < .04) return;
   const o = ac.createOscillator(), g = ac.createGain(), t = lastClunk = ac.currentTime;
-  o.type = 'triangle'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(60, t + .07);
+  o.type = 'triangle'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(140, t + .07);
   g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .09); o.connect(g); g.connect(bus); o.start(t); o.stop(t + .1);
 }
 const muteLabel = () => { $('mute').textContent = muted ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(!muted)); };
 $('mute').onclick = () => {
   muted = !muted; localStorage.setItem(SOUND, muted ? 'off' : 'on'); muteLabel();
-  if (muted) reelOff(); else { wakeSound(); if (drums.some(d => d.to === null)) reelOn(); }
+  if (muted) { reelOff(); session(false); return; }
+  session(true); wakeSound(); reelOn(); // plays a short sample, so you can hear that it works
+  setTimeout(() => { if (drums.every(d => d.to !== null)) reelOff(); }, 900);
 };
 muteLabel();
 const depth = innerWidth < 960 ? 6 : 10;
