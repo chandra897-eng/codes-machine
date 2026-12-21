@@ -1,0 +1,8 @@
+{
+  "name": "codes-machine",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "echo 'Open http://localhost:8765/' && python3 -m http.server 8765 --bind 127.0.0.1"
+  }
+}
